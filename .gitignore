@@ -1,0 +1,38 @@
+# Data and model files
+/data/
+*.pth
+*.pt
+*.bin
+
+# Output folders written by the original zeroshot scripts
+/saliency_map_outputs/
+/coarse_outputs/
+/sam_outputs/
+
+# Log files
+/logs/
+*.log
+
+# Compressed files
+*.zip
+*.rar
+*.7z
+*.tar
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets
+.env
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*:Zone.Identifier
