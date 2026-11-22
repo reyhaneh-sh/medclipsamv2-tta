@@ -9,6 +9,9 @@
 /coarse_outputs/
 /sam_outputs/
 
+# Output folders written by the test-time augmentation scripts
+/runs/
+
 # Log files
 /logs/
 *.log
