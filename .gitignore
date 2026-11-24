@@ -11,6 +11,7 @@
 
 # Output folders written by the test-time augmentation scripts
 /runs/
+/debug_runs/
 
 # Log files
 /logs/
