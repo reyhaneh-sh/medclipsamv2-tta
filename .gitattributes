@@ -1,0 +1,5 @@
+# Line endings: the repository always stores LF, and files are checked out
+# with LF on every system (Windows, WSL/Ubuntu), so CRLF vs LF never shows up
+# in git status / git diff and is never pushed or pulled.
+# Text vs binary is detected by Git automatically.
+* text=auto eol=lf
