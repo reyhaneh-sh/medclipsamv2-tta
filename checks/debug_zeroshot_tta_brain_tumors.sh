@@ -17,7 +17,9 @@
 # copies, before the next step starts. Everything goes to the new folder debug_runs/<dataset>_<time stamp>/:
 # copy/<copy>, saliency_maps/<copy>, coarse_masks/<copy>, sam_masks/<copy>, mapped_back/<copy>, the aggregated masks in
 # aggregated_masks/<aggregated masks folder name>/, and everything the run prints in logs/<aggregated masks folder
-# name>.log.
+# name>.log. The run time of each step goes to timing/copies/<copy>.csv for each copy and to
+# timing/aggregated_masks/<aggregated masks folder name>.csv for the aggregation (columns:
+# test_time_augmentation/timing.sh).
 # Stops before anything runs if no transformation set is given (the original alone needs no aggregation) or if an
 # argument is not <type>=<value>[,<value>...]; the check for outputs of an earlier run is kept as in the main script and
 # finds nothing in the new folder. Stops if the copy step, the map-back step or the aggregation step fails; the
@@ -25,6 +27,7 @@
 
 set -o pipefail  # the exit status reports a stopped run (without it, it is always the exit status of tee)
 export PYTHONUNBUFFERED=1  # show and log the Python output as it comes
+source test_time_augmentation/timing.sh  # time_step: adds the run time of a step to a timing file
 
 DATASET=$1
 METHOD=$2
@@ -69,8 +72,8 @@ if [ ! -f "test_time_augmentation/aggregation_methods/$METHOD.py" ]; then
     exit 1
 fi
 
-# Stop if outputs of an earlier run exist (links included): the saliency step would even keep existing maps instead
-# of making new ones
+# Stop if outputs of an earlier run exist (links and timing files included): the saliency step would even keep
+# existing maps instead of making new ones
 FOUND_OUTPUTS=()
 for COPY_NAME in "${COPY_NAMES[@]}"; do
     for OUTPUT in copy saliency_maps coarse_masks sam_masks mapped_back; do
@@ -78,8 +81,12 @@ for COPY_NAME in "${COPY_NAMES[@]}"; do
             FOUND_OUTPUTS+=("$RUN/$OUTPUT/$COPY_NAME")
         fi
     done
+    if [ -e "$RUN/timing/copies/$COPY_NAME.csv" ]; then
+        FOUND_OUTPUTS+=("$RUN/timing/copies/$COPY_NAME.csv")
+    fi
 done
-for AGGREGATED_OUTPUT in "$AGGREGATED_FOLDER" "$RUN/logs/$AGGREGATED_FOLDER_NAME.log"; do
+for AGGREGATED_OUTPUT in "$AGGREGATED_FOLDER" "$RUN/logs/$AGGREGATED_FOLDER_NAME.log" \
+    "$RUN/timing/aggregated_masks/$AGGREGATED_FOLDER_NAME.csv"; do
     if [ -e "$AGGREGATED_OUTPUT" ]; then
         FOUND_OUTPUTS+=("$AGGREGATED_OUTPUT")
     fi
@@ -99,6 +106,7 @@ mkdir -p "$RUN/logs" "$RUN/copy" "$RUN/mapped_back"
 # Transform the test images into one copy per type and value; the original test images are linked, not copied
 ln -sr "$DATASET/test_images" "$RUN/copy/original" || exit 1
 for INDEX in "${!TRANSFORMED_COPY_NAMES[@]}"; do
+    time_step "$RUN/timing/copies/${TRANSFORMED_COPY_NAMES[INDEX]}.csv" transform "${TRANSFORMED_COPY_NAMES[INDEX]}" \
     python test_time_augmentation/transform_images.py \
     --input "$DATASET/test_images" \
     --output "$RUN/copy/${TRANSFORMED_COPY_NAMES[INDEX]}" \
@@ -108,6 +116,7 @@ for INDEX in "${!TRANSFORMED_COPY_NAMES[@]}"; do
 done
 
 for COPY_NAME in "${COPY_NAMES[@]}"; do
+    time_step "$RUN/timing/copies/$COPY_NAME.csv" saliency_maps "$COPY_NAME" \
     python saliency_maps/generate_saliency_maps.py \
     --input-path "$RUN/copy/$COPY_NAME" \
     --output-path "$RUN/saliency_maps/$COPY_NAME" \
@@ -122,6 +131,7 @@ for COPY_NAME in "${COPY_NAMES[@]}"; do
 done
 
 for COPY_NAME in "${COPY_NAMES[@]}"; do
+    time_step "$RUN/timing/copies/$COPY_NAME.csv" coarse_masks "$COPY_NAME" \
     python postprocessing/postprocess_saliency_maps.py \
     --input-path "$RUN/copy/$COPY_NAME" \
     --output-path "$RUN/coarse_masks/$COPY_NAME" \
@@ -131,6 +141,7 @@ for COPY_NAME in "${COPY_NAMES[@]}"; do
 done
 
 for COPY_NAME in "${COPY_NAMES[@]}"; do
+    time_step "$RUN/timing/copies/$COPY_NAME.csv" sam_masks "$COPY_NAME" \
     python segment-anything/prompt_sam.py \
     --input "$RUN/copy/$COPY_NAME" \
     --mask-input "$RUN/coarse_masks/$COPY_NAME" \
@@ -143,6 +154,7 @@ done
 # Map the SAM masks of every copy back to the original frame; the masks of the original are linked, not copied
 ln -sr "$RUN/sam_masks/original" "$RUN/mapped_back/original" || exit 1
 for INDEX in "${!TRANSFORMED_COPY_NAMES[@]}"; do
+    time_step "$RUN/timing/copies/${TRANSFORMED_COPY_NAMES[INDEX]}.csv" map_back "${TRANSFORMED_COPY_NAMES[INDEX]}" \
     python test_time_augmentation/transform_images.py \
     --input "$RUN/sam_masks/${TRANSFORMED_COPY_NAMES[INDEX]}" \
     --output "$RUN/mapped_back/${TRANSFORMED_COPY_NAMES[INDEX]}" \
@@ -153,12 +165,14 @@ for INDEX in "${!TRANSFORMED_COPY_NAMES[@]}"; do
 done
 
 for COPY_NAME in "${COPY_NAMES[@]}"; do
+    time_step "$RUN/timing/copies/$COPY_NAME.csv" evaluation "$COPY_NAME" \
     python evaluation/eval.py \
     --gt_path "$DATASET/test_masks" \
     --seg_path "$RUN/mapped_back/$COPY_NAME"
 done
 
 # Aggregate the masks of each test image over all copies into one mask
+time_step "$RUN/timing/aggregated_masks/$AGGREGATED_FOLDER_NAME.csv" aggregation "${COPY_NAMES[*]}" \
 python test_time_augmentation/aggregate_masks.py \
 --input "$RUN/mapped_back" \
 --test-images "$DATASET/test_images" \
@@ -169,6 +183,9 @@ python test_time_augmentation/aggregate_masks.py \
 --output "$AGGREGATED_FOLDER" \
 || exit 1
 
+# Evaluate the aggregated masks; eval.py names them by their folder, so say first which aggregation they are
+echo "Evaluation of the aggregated masks $AGGREGATED_FOLDER_NAME ($METHOD over ${COPY_NAMES[*]}):"
+time_step "$RUN/timing/aggregated_masks/$AGGREGATED_FOLDER_NAME.csv" evaluation "${COPY_NAMES[*]}" \
 python evaluation/eval.py \
 --gt_path "$DATASET/test_masks" \
 --seg_path "$AGGREGATED_FOLDER"
