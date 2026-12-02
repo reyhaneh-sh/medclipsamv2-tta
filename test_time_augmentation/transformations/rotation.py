@@ -2,6 +2,7 @@
 
 The value is the angle in degrees (positive = counter-clockwise).
 """
+import cv2
 
 SPATIAL = True
 IDENTITY_VALUE = "0"
@@ -9,9 +10,15 @@ IDENTITY_VALUE = "0"
 
 def forward(image, value):
     """Return the image rotated by the angle in the value."""
-    raise NotImplementedError
+    h, w = image.shape[:2]
+    M = cv2.getRotationMatrix2D((w / 2, h / 2), float(value), 1)
+    image_rot = cv2.warpAffine(image, M, (w, h))
+    return image_rot
 
 
 def inverse(mask, value):
     """Return the mask rotated back by minus the angle."""
-    raise NotImplementedError
+    h, w = mask.shape[:2]
+    M = cv2.getRotationMatrix2D((w / 2, h / 2), -float(value), 1)
+    mask_rot = cv2.warpAffine(mask, M, (w, h))
+    return mask_rot
