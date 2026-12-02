@@ -25,3 +25,10 @@ python3 -m unittest discover -s test_time_augmentation -p "test_flip.py" -v  # o
   - Round trip: a mask moved by `forward` and then moved back by `inverse` equals the original mask on the pixels the
     copy covers (the validity mask, `../validity_mask.py`). `round_trip_tolerance` is the allowed share of differing
     pixels (0 = none).
+
+# Tests of the aggregation methods
+
+- `majority_vote`, on masks of a few pixels with stand-in transformation types (so only the voting rule is tested):
+  - The value with more votes wins.
+  - On equal votes, the pixel keeps the original's value.
+  - Pixels a copy does not cover (outside its validity mask, where its mapped-back mask is 0) get no vote from it.
