@@ -15,14 +15,17 @@
 # The copies are named as in debug_zeroshot_tta_<dataset>.sh and read from the masks it mapped back,
 # debug_runs/<dataset>_<time stamp>/mapped_back/<copy>; the original is always included. Writes the aggregated masks to
 # debug_runs/<dataset>_<time stamp>/aggregated_masks/<aggregated masks folder name>/ and everything the run prints
-# (aggregation and evaluation) to debug_runs/<dataset>_<time stamp>/logs/<aggregated masks folder name>.log.
+# (aggregation and evaluation) to debug_runs/<dataset>_<time stamp>/logs/<aggregated masks folder name>.log. The run
+# time of both steps goes to debug_runs/<dataset>_<time stamp>/timing/aggregated_masks/<aggregated masks folder
+# name>.csv (columns: test_time_augmentation/timing.sh).
 # Stops before anything runs if the dataset has no debug run, if no transformation set is given, if an argument is not
-# <type>=<value>[,<value>...], if the masks of a copy are missing, or if the aggregated masks folder or its log exists,
-# so a finished result is never overwritten. Stops if the aggregation step fails (e.g. a copy does not hold one mask per
-# test image).
+# <type>=<value>[,<value>...], if the masks of a copy are missing, or if the aggregated masks folder, its log or its
+# timing file exists, so a finished result is never overwritten. Stops if the aggregation step fails (e.g. a copy does
+# not hold one mask per test image).
 
 set -o pipefail  # the exit status reports a stopped run (without it, it is always the exit status of tee)
 export PYTHONUNBUFFERED=1  # show and log the Python output as it comes
+source test_time_augmentation/timing.sh  # time_step: adds the run time of a step to a timing file
 
 DATASET=$1
 METHOD=$2
@@ -88,9 +91,10 @@ if [ ${#MISSING_INPUTS[@]} -gt 0 ]; then
     exit 1
 fi
 
-# Stop if the aggregated masks folder or its log exists
+# Stop if the aggregated masks folder, its log or its timing file exists
 FOUND_OUTPUTS=()
-for AGGREGATED_OUTPUT in "$AGGREGATED_FOLDER" "$RUN/logs/$AGGREGATED_FOLDER_NAME.log"; do
+for AGGREGATED_OUTPUT in "$AGGREGATED_FOLDER" "$RUN/logs/$AGGREGATED_FOLDER_NAME.log" \
+    "$RUN/timing/aggregated_masks/$AGGREGATED_FOLDER_NAME.csv"; do
     if [ -e "$AGGREGATED_OUTPUT" ]; then
         FOUND_OUTPUTS+=("$AGGREGATED_OUTPUT")
     fi
@@ -108,6 +112,7 @@ mkdir -p "$RUN/logs"
 {
 
 # Aggregate the masks of each test image over all copies into one mask
+time_step "$RUN/timing/aggregated_masks/$AGGREGATED_FOLDER_NAME.csv" aggregation "${COPY_NAMES[*]}" \
 python test_time_augmentation/aggregate_masks.py \
 --input "$RUN/mapped_back" \
 --test-images "$DATASET/test_images" \
@@ -118,6 +123,9 @@ python test_time_augmentation/aggregate_masks.py \
 --output "$AGGREGATED_FOLDER" \
 || exit 1
 
+# Evaluate the aggregated masks; eval.py names them by their folder, so say first which aggregation they are
+echo "Evaluation of the aggregated masks $AGGREGATED_FOLDER_NAME ($METHOD over ${COPY_NAMES[*]}):"
+time_step "$RUN/timing/aggregated_masks/$AGGREGATED_FOLDER_NAME.csv" evaluation "${COPY_NAMES[*]}" \
 python evaluation/eval.py \
 --gt_path "$DATASET/test_masks" \
 --seg_path "$AGGREGATED_FOLDER"

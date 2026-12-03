@@ -14,6 +14,8 @@ basename = os.path.basename
 parser = argparse.ArgumentParser()
 parser.add_argument('--gt_path', type=str, default='data/breast/test_masks')
 parser.add_argument('--seg_path', type=str, default='crf_outputs/breast/test_CRF')
+parser.add_argument('--save_csv', type=str, default=None,
+                    help='CSV file to save the DSC and NSD of each image to (not saved if not given)')
 
 args = parser.parse_args()
 gt_path = args.gt_path
@@ -79,6 +81,8 @@ for name in tqdm(filenames):
 
 # Save metrics to CSV
 dataframe = pd.DataFrame(seg_metrics)
+if args.save_csv:
+    dataframe.to_csv(args.save_csv, index=False)
 
 # Calculate and print average and std deviation for metrics
 case_avg_DSC = dataframe['DSC'].mean()
