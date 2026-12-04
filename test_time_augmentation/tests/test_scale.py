@@ -11,9 +11,7 @@ class TestScale(TransformationTests, unittest.TestCase):
     transformation = scale
     values = ["2"]
     round_trip_tolerance = 0
-    
-    # fails on the scale .5 since the reverse mapping of the mask is will
-    # not be exact (loss of information), but the forward mapping of the image is exact
+
     expected_images = {
         "2": [
             np.array(
@@ -25,20 +23,19 @@ class TestScale(TransformationTests, unittest.TestCase):
                     [ 80,  83,  85,  88,  90],
                 ],
                 dtype=np.uint8,
-            )
-        ],
-        "0.5": [
+            ),
+            # Enlarged 2 times about (width // 2, height // 2) = (3, 2): column x, row y of the copy shows the image at
+            # column 1.5 + x / 2, row 1 + y / 2, where the grey level 20 r + 4 c is 26 + 2 x + 10 y
             np.array(
                 [
-                    [  0,   0,   0,   0,   0],
-                    [  0,   0,  10,  20,   0],
-                    [  0,  50,  60,  70,   0],
-                    [  0, 100, 110, 120,   0],
-                    [  0,   0,   0,   0,   0],
+                    [26, 28, 30, 32, 34, 36],
+                    [36, 38, 40, 42, 44, 46],
+                    [46, 48, 50, 52, 54, 56],
+                    [56, 58, 60, 62, 64, 66],
                 ],
                 dtype=np.uint8,
-            )
-        ]
+            ),
+        ],
     }
 
     def setUp(self):
@@ -50,13 +47,28 @@ class TestScale(TransformationTests, unittest.TestCase):
                  [75, 80, 85, 90, 95], 
                  [100, 105, 110, 115, 120]],
                 dtype=np.uint8,
-            )
+            ),
+            # Not square, so a mix-up of width and height shows: 4 x 6, row r and column c hold 20 r + 4 c
+            np.array(
+                [
+                    [0, 4, 8, 12, 16, 20],
+                    [20, 24, 28, 32, 36, 40],
+                    [40, 44, 48, 52, 56, 60],
+                    [60, 64, 68, 72, 76, 80],
+                ],
+                dtype=np.uint8,
+            ),
         ]
         self.masks = [
             np.array(
                 [[0, 0, 0, 0], [0, 255, 255, 0], [0, 255, 255, 0], [0, 0, 0, 0]],
                 dtype=np.uint8,
-            )
+            ),
+            # Not square, so a mix-up of width and height shows
+            np.array(
+                [[0, 0, 0, 0, 0, 0], [0, 255, 255, 255, 0, 0], [0, 255, 255, 255, 0, 0], [0, 0, 0, 0, 0, 0]],
+                dtype=np.uint8,
+            ),
         ]
 
     def test_forward_matches_expected_image(self):
@@ -69,3 +81,10 @@ class TestScale(TransformationTests, unittest.TestCase):
                         self.transformation.forward(image, value),
                         expected,
                     )
+
+    def test_inverse_keeps_mask_binary_at_fractional_factor(self):
+        # Unlike a whole-number factor such as 2, a fractional one (here 1.05) moves pixels to positions between
+        # pixels, so the mask is resampled
+        for mask in self.masks:
+            with self.subTest(shape=mask.shape):
+                self.assertTrue(np.isin(self.transformation.inverse(mask, "1.05"), (0, 255)).all())

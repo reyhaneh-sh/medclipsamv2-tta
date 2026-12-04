@@ -4,24 +4,9 @@ A type's test class (tests/test_<type>.py) inherits TransformationTests together
 attributes described below and adds its own test of the expected forward result. The tests of masks mapped back run
 only for spatial types.
 """
-from pathlib import Path
-
-import cv2
 import numpy as np
 
 from validity_mask import validity_mask
-
-# The phantom set: test images and masks in the layout of the datasets (<dataset>/test_images, <dataset>/test_masks)
-PHANTOM_SET_FOLDER = Path("data/phantom_set")
-
-
-def read_phantoms(folder_name):
-    """Return the phantom test images ("test_images") or test masks ("test_masks") of every dataset in the phantom set,
-    read unchanged: a list of NumPy arrays."""
-    paths = sorted(PHANTOM_SET_FOLDER.glob(f"*/{folder_name}/*.png"))
-    if not paths:
-        raise FileNotFoundError(f"no PNG files in {PHANTOM_SET_FOLDER}/<dataset>/{folder_name}")
-    return [cv2.imread(str(path), cv2.IMREAD_UNCHANGED) for path in paths]
 
 
 class TransformationTests:
@@ -32,14 +17,13 @@ class TransformationTests:
       values: the transformation values to test, as text
       round_trip_tolerance: spatial types only; the largest share of valid mask pixels that may differ after forward
                             then inverse (0 = exact)
+    Set by each type's setUp:
+      images: the test images, a list of NumPy arrays
+      masks: spatial types only; binary masks (0 or 255), a list of NumPy arrays
     """
     transformation = None
     values = None
     round_trip_tolerance = None
-
-    def setUp(self):
-        self.images = read_phantoms("test_images")
-        self.masks = read_phantoms("test_masks")
 
     def skip_unless_spatial(self):
         if not self.transformation.SPATIAL:

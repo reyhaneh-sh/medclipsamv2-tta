@@ -17,8 +17,8 @@ def forward(image, value):
 
 
 def inverse(mask, value):
-    """Return the mask scaled back by the inverse factor."""
+    """Return the mask scaled back by the inverse factor; nearest-neighbour sampling keeps it binary (0 or 255)."""
     h, w = mask.shape[:2]
     M = cv2.getRotationMatrix2D((w // 2, h // 2), 0, 1.0/float(value))
-    mask_scaled = cv2.warpAffine(mask, M, (w, h))
+    mask_scaled = cv2.warpAffine(mask, M, (w, h), flags=cv2.INTER_NEAREST)
     return mask_scaled

@@ -17,8 +17,8 @@ def forward(image, value):
 
 
 def inverse(mask, value):
-    """Return the mask rotated back by minus the angle."""
+    """Return the mask rotated back by minus the angle; nearest-neighbour sampling keeps it binary (0 or 255)."""
     h, w = mask.shape[:2]
     M = cv2.getRotationMatrix2D((w / 2, h / 2), -float(value), 1)
-    mask_rot = cv2.warpAffine(mask, M, (w, h))
+    mask_rot = cv2.warpAffine(mask, M, (w, h), flags=cv2.INTER_NEAREST)
     return mask_rot
